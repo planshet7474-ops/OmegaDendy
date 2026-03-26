@@ -1,0 +1,7 @@
+{% extends "layout.html" %}{% block content %}<form method="POST" enctype="multipart/form-data" class="glass p-10 rounded-3xl max-w-sm mx-auto space-y-4 text-center">
+<h2 class="text-amber-500 font-black uppercase text-sm italic">Панель управления</h2>
+<input name="t" placeholder="Имя игры" class="w-full bg-black border border-white/10 p-4 rounded-xl text-center outline-none text-white font-bold" required>
+<select name="m" class="w-full bg-black border border-white/10 p-4 rounded-xl text-center font-bold text-white"><option value="2">2 Игрока</option><option value="4">4 Игрока</option></select>
+<div class="text-[9px] uppercase font-bold opacity-30 space-y-2 p-4 border border-white/10 rounded-xl text-left">
+    <div>NES ROM: <input type="file" name="rom" required></div><div>COVER: <input type="file" name="cover" required></div>
+</div><button class="w-full bg-amber-600 py-4 rounded-xl font-black uppercase text-xs">Загрузить</button></form>{% endblock %}

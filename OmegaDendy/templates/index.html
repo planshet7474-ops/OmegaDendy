@@ -1,0 +1,5 @@
+{% extends "layout.html" %}{% block content %}<div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+{% for g in games %}<a href="/lobby/{{g.name}}" class="glass p-3 rounded-2xl text-center hover:bg-sky-500/5 transition group block">
+<div class="aspect-[3/4] bg-zinc-900 rounded-xl mb-2 overflow-hidden border border-white/5 relative">
+    <img src="/static/games/{{g.name}}/cover.jpg" class="w-full h-full object-cover grayscale group-hover:grayscale-0 transition duration-700">
+</div><div class="font-black uppercase italic text-[9px] tracking-tighter text-sky-400 opacity-60 group-hover:opacity-100">{{g.name}}</div></a>{% endfor %}</div>{% endblock %}

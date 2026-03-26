@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"></script>
+<style>body{background:#030305;color:white;font-family:sans-serif;} .glass{background:rgba(255,255,255,0.02);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.05);}</style>
+</head><body class="p-4" onclick="if(window.initSys) initSys()"><nav class="flex justify-between items-center mb-6 border-b border-white/5 pb-4 uppercase font-black text-[10px]">
+<a href="/" class="text-xl italic text-sky-500 tracking-tighter">OMEGA V169</a>
+<div class="flex gap-4 items-center">
+{% if session.user %}{% if session.admin %}<a href="/admin" class="text-amber-500 border border-amber-500/30 px-2 py-1 rounded">Админка</a>{% endif %}<span>{{session.user}}</span><a href="/logout" class="text-rose-500">Выход</a>
+{% else %}<a href="/login" class="opacity-50">Вход</a><a href="/register" class="bg-white text-black px-3 py-1 rounded-full">Регистрация</a>{% endif %}
+</div></nav>{% block content %}{% endblock %}</body></html>

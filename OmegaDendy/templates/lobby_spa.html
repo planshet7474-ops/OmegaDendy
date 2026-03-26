@@ -1,0 +1,107 @@
+{% extends "layout.html" %}{% block content %}
+<div id="lobby-view" class="max-w-md mx-auto">
+    <div class="glass p-6 rounded-3xl mb-6 text-center border-white/5 shadow-2xl">
+        <input id="room-name" placeholder="Название арены" class="w-full bg-black p-4 rounded-xl border border-white/10 mb-4 text-center font-bold outline-none focus:border-sky-500 text-white">
+        <label class="flex items-center justify-center gap-2 mb-4 text-[10px] font-black uppercase opacity-60 cursor-pointer">
+            <input type="checkbox" id="room-priv" class="accent-sky-500"> ПРИВАТНАЯ КОМНАТА
+        </label>
+        <button onclick="startGame('{{game}}', true)" class="w-full bg-sky-600 py-4 rounded-xl font-black uppercase text-[10px]">Создать Арену</button>
+    </div>
+    <div id="rooms-container" class="grid gap-2 mb-6"></div>
+    <div class="glass p-4 rounded-2xl h-48 flex flex-col border-white/5">
+        <div id="lobby-chat-box" class="flex-1 overflow-y-auto text-[10px] space-y-1 mb-2 opacity-60"></div>
+        <input id="lobby-chat-in" placeholder="Чат лобби..." class="bg-black border border-white/5 p-3 rounded-xl text-[10px] outline-none text-white">
+    </div>
+</div>
+
+<div id="game-view" class="hidden flex flex-col lg:flex-row gap-6 h-[85vh]">
+    <div class="flex-[3] bg-black rounded-[2rem] border border-white/10 flex items-center justify-center relative overflow-hidden">
+        <canvas id="nes-canvas" width="256" height="240" class="h-full aspect-[4/3]" style="image-rendering:pixelated;"></canvas>
+    </div>
+    <div class="flex-1 flex flex-col gap-4 min-w-[300px]">
+        <div id="p-list" class="flex flex-wrap gap-2"></div>
+        <div class="glass p-5 rounded-[2rem] flex-1 flex flex-col overflow-hidden border-white/5">
+            <div id="room-chat-box" class="flex-1 overflow-y-auto text-[10px] space-y-1 mb-3"></div>
+            <input id="room-chat-in" placeholder="Чат арены..." class="bg-black/40 border border-white/10 p-3 rounded-xl text-[10px] outline-none text-white">
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://unpkg.com/jsnes/dist/jsnes.min.js"></script>
+<script>
+    const s = io(); let myP = 1, currentRoom = '', inGame = false, aCtx = null, animId = null;
+    const nes = new jsnes.NES({ onFrame: b => {
+        const c = document.getElementById('nes-canvas'), ctx = c.getContext('2d'), img = ctx.createImageData(256, 240);
+        for(let i=0; i<61440; i++){ let p=b[i]; img.data[i*4]=p&0xff; img.data[i*4+1]=(p>>8)&0xff; img.data[i*4+2]=(p>>16)&0xff; img.data[i*4+3]=255; }
+        ctx.putImageData(img, 0, 0);
+    }});
+
+    function initSys() {
+        if(!aCtx) {
+            aCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 44100});
+            const scriptNode = aCtx.createScriptProcessor(1024, 0, 2);
+            scriptNode.onaudioprocess = e => {
+                const outL = e.outputBuffer.getChannelData(0), outR = e.outputBuffer.getChannelData(1);
+                for (let i = 0; i < 1024; i++) { outL[i] = outR[i] = nes.papu.capSample(); }
+            };
+            scriptNode.connect(aCtx.destination);
+        }
+    }
+
+    // Перенаправляйка: Одна раскладка для всех, но порт зависит от myP
+    const keyMap = { 38:4, 40:5, 37:6, 39:7, 13:3, 16:2, 90:1, 88:0 };
+    window.onkeydown = e => { if(inGame && keyMap[e.keyCode]!==undefined && document.activeElement.tagName!=='INPUT') {
+        s.emit('key_event', {room:currentRoom, p:myP, k:keyMap[e.keyCode], t:1});
+        nes.buttonDown(myP, keyMap[e.keyCode]);
+    }};
+    window.onkeyup = e => { if(inGame && keyMap[e.keyCode]!==undefined && document.activeElement.tagName!=='INPUT') {
+        s.emit('key_event', {room:currentRoom, p:myP, k:keyMap[e.keyCode], t:0});
+        nes.buttonUp(myP, keyMap[e.keyCode]);
+    }};
+
+    s.on('remote_key', d => { if(d.t===1) nes.buttonDown(d.p, d.k); else nes.buttonUp(d.p, d.k); });
+    
+    // ПРИНУДИТЕЛЬНЫЙ РЕСЕТ У ОБОИХ ПРИ ВХОДЕ
+    s.on('force_reset', () => { if(inGame) nes.reloadROM(); });
+
+    s.on('request_state', d => s.emit('send_state_to_server', {to_sid: d.to_sid, state: nes.toJSON()}));
+    s.on('apply_state', d => {
+        nes.fromJSON(d.state);
+        for(let i=1;i<=4;i++) for(let k=0;k<=7;k++) nes.buttonUp(i,k); 
+    });
+
+    s.emit('join_lobby', {game: '{{game}}'});
+    s.on('update_rooms', d => {
+        document.getElementById('rooms-container').innerHTML = d.rooms.map(r => `
+            <button onclick="startGame('{{game}}', false, '${r.id}')" class="glass w-full p-4 rounded-xl flex justify-between uppercase text-[8px] font-black">
+                <span>${r.name}</span><span class="text-sky-400">ВОЙТИ (${r.count}/${r.max})</span>
+            </button>`).join('') || '<div class="text-center opacity-20 text-[8px]">НЕТ АКТИВНЫХ АРЕН</div>';
+    });
+
+    async function startGame(g, isNew, rid=null) {
+        if(animId) cancelAnimationFrame(animId);
+        currentRoom = isNew ? (document.getElementById('room-name').value || 'АРЕНА') : rid;
+        let is_priv = isNew ? document.getElementById('room-priv').checked : false;
+        document.getElementById('lobby-view').classList.add('hidden');
+        document.getElementById('game-view').classList.remove('hidden');
+        const res = await fetch(`/static/games/${g}/game.nes`);
+        const buf = await res.arrayBuffer();
+        let rom = new Uint8Array(buf).reduce((a,v)=>a+String.fromCharCode(v),"");
+        nes.loadROM(rom);
+        inGame = true;
+        s.emit('join_room', {room: currentRoom, game: g, priv: is_priv, max: '{{max_p}}'});
+        const frame = () => { if(inGame) { nes.frame(); animId = requestAnimationFrame(frame); } };
+        animId = requestAnimationFrame(frame);
+    }
+
+    s.on('init_sync', d => {
+        if(d.p_num) myP = d.p_num;
+        document.getElementById('p-list').innerHTML = d.players.map(p => `<div class="glass px-2 py-1 rounded text-[8px] font-bold ${p.p_num===myP?'text-sky-400 border-sky-400/30':''}">P${p.p_num}: ${p.name}</div>`).join('');
+    });
+
+    document.getElementById('lobby-chat-in').onkeypress = e => { if(e.key==='Enter' && e.target.value.trim()){ s.emit('send_lobby_msg', {game:'{{game}}', m:e.target.value}); e.target.value=''; }};
+    s.on('new_lobby_msg', d => { const b=document.getElementById('lobby-chat-box'); b.innerHTML += `<div><b>${d.u}:</b> ${d.m}</div>`; b.scrollTop=b.scrollHeight; });
+    document.getElementById('room-chat-in').onkeypress = e => { if(e.key==='Enter' && e.target.value.trim()){ s.emit('send_room_msg', {room:currentRoom, m:e.target.value}); e.target.value=''; }};
+    s.on('new_room_msg', d => { const b=document.getElementById('room-chat-box'); b.innerHTML += `<div><b>${d.u}:</b> ${d.m}</div>`; b.scrollTop=b.scrollHeight; });
+</script>{% endblock %}
